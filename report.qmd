@@ -1,0 +1,361 @@
+---
+title: "Customer Segmentation, Retention Modeling, and Marketing Allocation"
+subtitle: "Math 167R, Project 3"
+author: "Dannette Tucker"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    theme: cosmo
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+
+library(completejourney)
+library(tidyverse)
+library(tidymodels)
+library(factoextra)
+```
+
+```{r}
+#| label: load-data
+#| cache: true
+
+transactions <- get_transactions()
+stopifnot(!is.null(transactions))
+```
+
+# Executive summary
+
+TODO (write last): the three business questions, the segments found, how well the model predicts return, and the recommended allocation.
+
+# Marketing strategy and \$1,000,000 budget allocation
+
+TODO: the strategy being optimized (long-term value, churn reduction, or cost control) and why.
+
+| Segment | Customers | Predicted return rate | Value measure | Marketing action | Allocation | Percent of budget | Justification |
+|---------|--------:|--------:|--------:|---------|--------:|--------:|---------|
+| Segment 1 |  |  |  |  |  |  |  |
+| Segment 2 |  |  |  |  |  |  |  |
+| Segment 3 |  |  |  |  |  |  |  |
+| Segment 4 |  |  |  |  |  |  |  |
+| **Total** |  |  |  |  | **\$1,000,000** | **100%** |  |
+
+TODO: explain
+
+1.  why each segment received its allocation;
+2.  why the allocation is not equal;
+3.  why the highest predicted-return segment did or did not receive the most money;
+4.  the marketing action for each segment;
+5.  the metric that defines success; and
+6.  the experiment that would test whether spending caused additional purchases.
+
+# Data and customer-level features
+
+## Business question
+
+| Element | Definition |
+|----|----|
+| Unit of analysis | One household |
+| Observation period | Jan 1 to Sept 30, 2017 |
+| Holdout period | Oct 1 to Dec 31, 2017 |
+| Outcome | Whether the household purchases during the holdout period |
+
+## Time split and outcome
+
+```{r}
+#| label: split
+
+# First day of retention period
+cutoff <- ymd("2017-10-01")
+
+# strip time from time/date
+transactions <- transactions |>
+  mutate(date = as_date(transaction_timestamp))
+
+# make table of observation period data
+feature_tx <- transactions |>
+  filter(date < cutoff)
+
+# households that bought during the holdout period
+holdout_ids <- transactions |>
+  filter(date >= cutoff) |>
+  distinct(household_id) |>
+  pull(household_id)
+
+# table of outcomes
+outcome <- feature_tx |>
+  distinct(household_id) |>
+  mutate(retained = as.integer(household_id %in% holdout_ids))
+
+# print number and percentage retained
+outcome |>
+  count(retained) |>
+  mutate(pct = scales::percent(n / sum(n), accuracy = 0.1)) |>
+  knitr::kable(col.names = c("Retained", "Households", "Share"), align = "rrr")
+
+```
+
+## Household features
+
+```{r}
+#| label: features
+
+# build table of households
+households <- feature_tx |>
+  left_join(products, by = "product_id") |>       # attach product information
+  group_by(household_id) |>                       # by household,
+  summarise(                                      #  create columns:
+    recency = as.numeric(cutoff - max(date)),     #   days from last purchase to cutoff date
+    frequency = n_distinct(basket_id),            #   number of distinct shopping trips
+    monetary = sum(sales_value),                  #   total spending
+    avg_basket = monetary / frequency,            #   avg spending per trip
+    product_diversity = n_distinct(product_id),   #   distinct products bought
+    category_count = n_distinct(product_category, na.rm = TRUE),  # distinct categories bought
+    private_share = sum(sales_value[brand == "Private"], na.rm = TRUE) / monetary,  # share of spending on store-brand products
+    discount_share = sum(abs(retail_disc) + abs(coupon_disc)) / monetary,  # share of discount dollars per dollar spent
+    buys_fuel = any(department == "FUEL", na.rm = TRUE)
+  ) |>
+  left_join(                     # attach family size. 5+ -> 5 for now.
+    demographics |>
+      transmute(household_id, family_size = parse_number(as.character(household_size))),
+    by = "household_id"
+  ) |>
+  left_join(outcome, by = "household_id")     # attach retained {0,1}
+
+behavior_vars <- c("recency", "frequency", "monetary", "avg_basket", "product_diversity",
+                   "category_count", "private_share", "discount_share")
+
+feature_labels <- c(
+  recency = "Days since last purchase", frequency = "Shopping trips",
+  monetary = "Total spending", avg_basket = "Average basket",
+  product_diversity = "Distinct products", category_count = "Product categories",
+  private_share = "Store-brand share", discount_share = "Discount share",
+  family_size = "Family size (median)", n = "Households",
+  pct = "Share of households", return_rate = "Return rate",
+  fuel_buyers = "Share buying fuel", PC1 = "PC1 (engagement)",
+  PC2 = "PC2 (value shopping)", PC3 = "PC3 (discount use)",
+  PC4 = "PC4 (store-brand share)"
+)
+
+```
+
+| Feature | Meaning | Why it may matter |
+|------------------------|------------------------|------------------------|
+| `recency` | Days from the most recent purchase to October 1 | Recent customers may be more likely to return |
+| `frequency` | Number of transactions | Repeat visits may indicate loyalty |
+| `monetary` | Total spending | Measures historical customer value |
+| `avg_basket` | Average spending per transaction | Distinguishes large and small purchases |
+| `product_diversity` | Number of distinct products or categories | Measures breadth of engagement |
+| `category_count` | Number of product categories purchased | Helps describe customer interests |
+| `private_share` | Share of spending on store-brand products | Price sensitivity and brand loyalty |
+| `discount_share` | Discount dollars per dollar spent | Responsiveness to promotions |
+| `family_size` | Household size (5+ coded as 5); available for about a third of households | Describes segments only; not used in PCA or k-means |
+
+## Product roll-up
+
+TODO: how products are grouped (department, brand, or manufacturer) and why.
+
+# PCA: customer-behavior dimensions
+
+```{r}
+#| label: pca
+
+# keep the behavioral columns; apply log scale factor
+pca_vars <- households |>
+  select(household_id, all_of(behavior_vars)) |>
+  mutate(across(-c(household_id, private_share, discount_share), log1p)) |>
+  column_to_rownames("household_id")
+
+# standardize variables
+pca <- prcomp(pca_vars, scale. = TRUE)
+
+# flip PCA1 for readability
+pca$rotation[, 1] <- -pca$rotation[, 1]
+pca$x[, 1] <- -pca$x[, 1]
+
+# explained-variance table
+summary(pca)$importance |>
+  knitr::kable(digits = 3)
+
+# scree plot
+fviz_eig(pca, addlabels = TRUE)
+
+# loadings for first four components
+as_tibble(pca$rotation[, 1:4], rownames = "feature") |>
+  mutate(feature = feature_labels[feature]) |>
+  knitr::kable(digits = 2, col.names = c("Feature", "PC1", "PC2", "PC3", "PC4"))
+
+# plot each var on PC1 & PC2
+fviz_pca_var(pca, repel = TRUE)
+
+# plot on PC1 & PC3
+fviz_pca_var(pca, axes = c(1, 3), repel = TRUE)
+
+# plot on PC2 & PC3
+fviz_pca_var(pca, axes = c(2, 3), repel = TRUE)
+
+# scatter plot colored by whether household was retained
+fviz_pca_ind(pca, geom = "point", habillage = factor(households$retained), alpha.ind = 0.3)
+
+# contribution of variables to PC1
+fviz_contrib(pca, choice = "var", axes = 1)
+
+# contribution of variables to PC2
+fviz_contrib(pca, choice = "var", axes = 2)
+
+# contribution of variables to PC3
+fviz_contrib(pca, choice = "var", axes = 3)
+
+# contribution of variables to PC4
+fviz_contrib(pca, choice = "var", axes = 4)
+
+```
+
+TODO: explain variance (scree plot), loadings, and what PC1-PC4 represent.
+
+| Component | Name | Evidence (loadings) | Reading the score |
+|------------------|------------------|------------------|------------------|
+| PC1 | Engagement | `frequency`, `monetary`, `product_diversity`, `category_count` about $+0.45$; `recency` $-0.34$ | Higher = more engaged |
+| PC2 | Value shopping | `private_share` $+0.63$, `discount_share` $+0.34$, `avg_basket` $-0.60$ | Higher = smaller, store-brand, discount-heavy baskets |
+| PC3 | Discount use | `discount_share` $-0.91$ | Lower = more discounts |
+| PC4 | Store-brand share | `private_share` $+0.76$, `avg_basket` $+0.46$ | Higher = more store brand, with larger baskets |
+
+# K-means clustering and choice of k
+
+```{r}
+#| label: kmeans
+
+# pull out scores for each household
+scores <- pca$x[, 1:4]
+
+set.seed(167)
+
+# elbow plot
+fviz_nbclust(scores, kmeans, method = "wss", k.max = 6, nstart = 25)
+# silhouettes
+fviz_nbclust(scores, kmeans, method = "silhouette", k.max = 6, nstart = 25)
+
+# comparison table
+map(2:6, \(k) {
+  fit <- kmeans(scores, centers = k, nstart = 25)
+  tibble(
+    k = k,
+    sizes = paste(sort(fit$size, decreasing = TRUE), collapse = ", "),
+    smallest = scales::percent(min(fit$size) / nrow(scores), accuracy = 0.1)
+  )
+}) |>
+  list_rbind() |>
+  knitr::kable(col.names = c("k", "Cluster sizes", "Smallest cluster"))
+
+```
+
+The elbow bends at k = 2, which separates more engaged from less engaged households. But two segments are not enough for differentiated marketing, so among k = 3–6 I chose k = 4 because the smallest cluster is 12.2% of households **TODO: finish this**
+
+```{r}
+#| label: final-fit
+
+map_dbl(1:10, \(i) kmeans(scores, centers = 4, nstart = 25)$tot.withinss) |>
+  round(1)
+
+km <- kmeans(scores, centers = 4, nstart = 25)
+
+as_tibble(scores) |>
+  mutate(cluster = factor(km$cluster)) |>
+  ggplot(aes(PC1, PC2, color = cluster)) +
+  geom_point(alpha = 0.4)
+
+segmented <- households |>
+  left_join(tibble(household_id = names(km$cluster), cluster = factor(km$cluster)),
+            by = "household_id") |>
+  left_join(as_tibble(scores, rownames = "household_id"), by = "household_id")
+
+```
+
+# From clusters to business segments
+
+```{r}
+#| label: segments
+
+segment_profile <- segmented |>
+  group_by(cluster) |>
+  summarise(
+    n = n(),
+    across(all_of(behavior_vars), median),
+    family_size = median(family_size, na.rm = TRUE),
+    return_rate = mean(retained),
+    fuel_buyers = mean(buys_fuel),
+    across(PC1:PC4, mean)
+  ) |>
+  mutate(pct = n / sum(n), .after = n)
+
+segment_profile |>
+  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+  pivot_longer(-cluster, names_to = "measure") |>
+  mutate(measure = coalesce(feature_labels[measure], measure)) |>
+  pivot_wider(names_from = cluster, names_prefix = "Cluster ") |>
+  knitr::kable()
+```
+
+TODO: one row per segment with cluster number, count and percent of households, median recency, frequency, and monetary value, PCA description, return rate, evidence for the label, likely customer needs, and proposed marketing action.
+
+
+::: {.column-page}
+
+| Segment (cluster) | Households | Median days since last purchase / trips / spending | PCA profile | Return rate | Evidence for label | Likely needs and behavior | Marketing action |
+|---------|--------:|---------|---------|--------:|---------|---------|----------|
+| **VIP champions** (3) | 929 (38.0%) | 3 / 72 / \$2,129 | Highest engagement (PC1 $+1.77$) | \~100% | Most trips, highest spending, broadest buying (431 products, 118 categories), most recent | Shop here for most of their needs; already loyal | Protect: recognition, early access, personalized offers; avoid blanket discounts they don't need |
+| **High-value large-basket shoppers** (4) | 655 (26.8%) | 11 / 23 / \$907 | Above-average engagement (PC1 $+0.30$); least value-oriented (PC2 $-0.96$) | 96% | Largest baskets (\$42 per trip), second-highest spending, lowest store-brand share | One large trip about every 12 days; lean toward name brands | Encourage an extra trip: visit-based loyalty rewards, name-brand offers |
+| **Growth customers** (1) | 554 (22.6%) | 9 / 20 / \$337 | Below-average engagement (PC1 $-1.06$); most value-oriented (PC2 $+0.67$) | 95% | Active and loyal, but small baskets (\$16) and narrow buying (46 categories) | Probably buy most groceries elsewhere; store brand and discounts appeal | Grow share of wallet: cross-sell into new categories, basket-size incentives, store-brand promotions |
+| **Low-value occasional customers** (2) | 308 (12.6%) | 61 / 4 / \$74 | Lowest engagement (PC1 $-4.06$) | 72% | Fewest trips, lowest spending, longest since last purchase | Infrequent, minimal relationship with the store | Control costs: automated email or app reminders, seasonal campaigns |
+
+: Segment profiles {tbl-colwidths="[14,9,13,12,7,15,14,16]"}
+
+:::
+
+
+# Logistic regression: predicting return
+
+## Train/test split and model
+
+```{r}
+#| label: logistic-fit
+
+```
+
+## Evaluation
+
+```{r}
+#| label: logistic-eval
+
+```
+
+TODO: confusion matrix, sensitivity, specificity, precision, ROC-AUC, calibration plot, and the choice of probability cutoff.
+
+## Performance by segment
+
+```{r}
+#| label: logistic-segments
+
+```
+
+## Adding PCA scores or clusters
+
+```{r}
+#| label: logistic-pca
+
+```
+
+TODO: does adding PC scores or cluster membership improve the model? Check multicollinearity.
+
+# Limitations
+
+- Fuel transactions have much higher quantities than other transactions. I did not separate those transactions, so households that buy gas look like bigger and more frequent shoppers.
+- Household sizes of 5 and above were all grouped into size 5.
