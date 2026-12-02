@@ -1,14 +1,12 @@
 # Customer Segmentation, Retention Modeling, and Marketing Allocation
 
-Math 167R, Project 3
-
 ## Summary
 
 This project uses household transaction and demographic data from the dunnhumby *Complete Journey* data set (R package `completejourney`) to answer three business questions:
 
-1. What kinds of customers does the retailer have?
-2. Which customers are likely to return and purchase again?
-3. How should a \$1,000,000 marketing budget be allocated across those customers?
+1.  What kinds of customers does the retailer have?
+2.  Which customers are likely to return and purchase again?
+3.  How should a \$1,000,000 marketing budget be allocated across those customers?
 
 Methods:
 
@@ -18,38 +16,51 @@ Methods:
 - **Logistic regression:** predicts whether a household purchases again from October to December 2017.
 - **Budget allocation:** combines segment value, predicted return, and growth potential into a \$1,000,000 plan.
 
-**TODO** Key findings: *to be added.*
+Key findings:
+
+- Households fall into four segments: VIP customers (38%), high-value large-basket shoppers (27%), growth customers (23%), and low-value occasional customers (13%). 
+
+- Logistic regression predicts which households return (test ROC-AUC 0.93).
+
+- The recommended budget:
+
+  - The largest share (55%) goes to growth customers, whose spending has the most room to increase.
+
+  - Highest-value segments (VIP and high-value large-basket customers) receive 35% of the budget (VIP 15%, high-value 20%).
+
+  - 10% goes to lowest-value customers, who spend little and are least likely to return.
 
 ## Report
 
 - Source: [report.qmd](report.qmd)
-- Rendered report: [report.html](report.html) (download and open in a browser; GitHub shows HTML files as source code)
+- Rendered report: [report.](report.html)[html](https://nettabird.github.io/customer-segmentation-retention/report.html) (GitHub Pages link)
 
 ## How to reproduce
 
-1. Install R packages:
+1.  Install R packages:
 
-   ```r
-   install.packages(c("completejourney", "tidyverse", "tidymodels", "factoextra"))
-   ```
+    ``` r
+    install.packages(c("completejourney", "tidyverse", "tidymodels", "factoextra"))
+    ```
 
-2. Clone the repository and open it in RStudio.
-3. Render the report:
+2.  Clone the repository and open it in RStudio.
 
-   ```bash
-   quarto render project3_report.qmd
-   ```
+3.  Render the report:
+
+    ``` bash
+    quarto render report.qmd
+    ```
 
 All analysis code is inside `report.qmd`. The data loads from the `completejourney` package, so no separate data files are needed.
 
 ## Repository structure
 
-```
+```         
 .
-├── README.md         project summary and instructions
-├── report.qmd        Quarto report and all analysis code
-├── report.html       rendered report
-└── project3.Rproj    RStudio project file
+├── README.md                  project summary and instructions
+├── report.qmd                 Quarto report and all analysis code
+├── report.html                rendered report
+└── cust_data_proj.Rproj       RStudio project file
 ```
 
 ## Git workflow
@@ -58,4 +69,4 @@ All work is committed to the `main` branch. Each commit covers one completed rep
 
 ## Use of AI
 
-**TODO** 
+I used Claude (Anthropic) as a coding and troubleshooting assistant, and to define terms and explain the basics of business and marketing, which I then checked against proven sources. Claude also drafted the structure of the report and this README, and much of the written text, which I reviewed, selected from, and edited. All analysis decisions, including the choice of k, the segment labels, the cutoff and the budget allocation, are my own (refined through discussion with Claude). I reviewed and tested all code before using it.

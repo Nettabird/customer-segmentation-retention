@@ -1,6 +1,5 @@
 ---
 title: "Customer Segmentation, Retention Modeling, and Marketing Allocation"
-subtitle: "Math 167R, Project 3"
 author: "Dannette Tucker"
 date: today
 format:
@@ -9,6 +8,14 @@ format:
     code-fold: true
     theme: cosmo
     embed-resources: true
+    number-sections: true
+    code-summary: "Show code"
+    code-tools: true
+    fig-width: 8
+    fig-height: 5
+    fig-align: center
+    fontsize: 1.1em
+    linestretch: 1.6
 execute:
   echo: true
   warning: false
@@ -22,6 +29,16 @@ library(completejourney)
 library(tidyverse)
 library(tidymodels)
 library(factoextra)
+
+theme_set(theme_minimal())
+
+pal <- c(blue = "#0072B2", orange = "#E69F00", green = "#009E73", red_purple = "#CC79A7",
+         burgundy = "#882255", gray = "#BBBBBB", light_blue = "#BBDDEE")
+
+segment_colors <- c("VIP customers" = pal[["blue"]],
+                    "High-value large-basket" = pal[["orange"]],
+                    "Growth" = pal[["green"]],
+                    "Low-value occasional" = pal[["gray"]])
 ```
 
 ```{r}
@@ -34,28 +51,77 @@ stopifnot(!is.null(transactions))
 
 # Executive summary
 
-TODO (write last): the three business questions, the segments found, how well the model predicts return, and the recommended allocation.
+```{=html}
+<style>
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.5rem 0; }
+.kpi { border: 1px solid #dee2e6; border-left: 4px solid #0077BB; padding: 0.75rem 1rem; }
+.kpi p { margin: 0; }
+.kpi strong { display: block; font-size: 1.75rem; }
+.cell-output-display { margin-bottom: 1.5rem; }
+</style>
+```
 
-# Marketing strategy and \$1,000,000 budget allocation
+:::: {.kpi-row}
 
-TODO: the strategy being optimized (long-term value, churn reduction, or cost control) and why.
+::: {.kpi}
+**2,446** households analyzed
+:::
 
-| Segment | Customers | Predicted return rate | Value measure | Marketing action | Allocation | Percent of budget | Justification |
+::: {.kpi}
+**4** customer segments
+:::
+
+::: {.kpi}
+**0.93** test ROC-AUC
+:::
+
+::: {.kpi}
+**55%** of budget to growth customers
+:::
+
+::::
+
+This report segments 2,446 households from the Complete Journey data using January-September 2017 purchases, predicts which households purchase again in October-December, and recommends how to allocate a \$1,000,000 marketing budget. PCA shows that most variation in shopping behavior (54%) is overall engagement: trips, spending, and breadth of products bought. K-means clustering on four principal components produced four segments: VIP customers (38% of households), high-value large-basket shoppers (27%), growth customers (23%), and low-value occasional customers (13%).
+
+Logistic regression ranks households well by likelihood of returning (test ROC-AUC 0.93). Almost all VIP customers return, while most lapsing households are low-value occasional customers. With a 0.9 probability cutoff, the model identified 29 of the 35 test households that lapsed.
+
+I recommend allocating 55% of the marketing budget to growth customers, 20% to high-value large-basket shoppers, 15% to VIP customers, and 10% to low-value occasional customers, with a randomized control group in each segment to measure the effectiveness of the campaigns.
+
+# Marketing strategy and \$1,000,000 budget allocation {#sec-budget}
+
+The company has already set a budget for marketing, so the question is how to use the budget efficiently to maximize long-term revenue. An equal split would overspend on customers who return regardless and underspend where customer behavior can be most affected. Because almost all of the best customers return, and lapsed customers are mostly in the lowest-value segment, the most marketing dollars (55%) are allocated to increasing the spending of active customers who spend narrowly: the growth segment. VIP customers receive 15% of marketing dollars to retain customers and encourage incremental spending.
+
+::: column-page
+| Segment | Customers | Predicted return rate | Value measure (median spending, Jan–Sep) | Marketing action | Allocation | Percent of budget | Justification |
 |---------|--------:|--------:|--------:|---------|--------:|--------:|---------|
-| Segment 1 |  |  |  |  |  |  |  |
-| Segment 2 |  |  |  |  |  |  |  |
-| Segment 3 |  |  |  |  |  |  |  |
-| Segment 4 |  |  |  |  |  |  |  |
-| **Total** |  |  |  |  | **\$1,000,000** | **100%** |  |
+| VIP customers | 929 | 99.2% | \$2,129 | Recognition, early access, personalized offers; no blanket discounts | \$150,000 | 15% | Most valuable segment, but nearly all return anyway. Spending protects the relationship without paying for purchases that would happen regardless. |
+| High-value large-basket | 655 | 95.9% | \$907 | Visit-based loyalty rewards, name-brand offers | \$200,000 | 20% | Second-highest value. The model is weakest at spotting at-risk households here, so retention spending covers the whole segment. |
+| Growth | 554 | 95.6% | \$337 | Cross-selling into new categories, basket-size incentives, store-brand promotions | \$550,000 | 55% | Active and loyal but buying narrowly. The largest opportunity for incremental spending. |
+| Low-value occasional | 308 | 74.5% | \$74 | Automated email and app reminders, seasonal campaigns | \$100,000 | 10% | Most lapses occur here, but value is low. Inexpensive channels limit cost while testing whether win-back works. |
+| **Total** | **2,446** |  |  |  | **\$1,000,000** | **100%** |  |
 
-TODO: explain
+: {tbl-colwidths="[12,8,8,10,18,9,7,28]"}
 
-1.  why each segment received its allocation;
-2.  why the allocation is not equal;
-3.  why the highest predicted-return segment did or did not receive the most money;
-4.  the marketing action for each segment;
-5.  the metric that defines success; and
-6.  the experiment that would test whether spending caused additional purchases.
+:::
+
+## Measuring success
+
+Separate out control groups (of about 15% of households, chosen randomly) in each segment that receive no campaign. After one quarter, compare purchases between campaign and control households, and shift marketing dollars accordingly:
+
+- Primary metric: incremental revenue per marketing dollar (the difference in average spending between households that received the campaign and a control group that did not, divided by the campaign cost per household).
+- Secondary metrics: categories bought per household for growth customers; retention rate for large-basket and low-value segments.
+
+Additional information that would be useful:
+
+- profit margins by product category
+- cost per contact by channel
+- response rates from past campaigns
+
+## Assumptions
+
+- The 2,446 households are representative of the company's full customer base, so the allocation by segment will be spread over a much greater number of households.
+- Spending is used as a proxy for profit, because the data does not include margins or campaign costs.
+- Growth customers buy their remaining groceries elsewhere and will likely respond to cross-selling (hence the 55% budget allocation to that segment).
 
 # Data and customer-level features
 
@@ -69,6 +135,8 @@ TODO: explain
 | Outcome | Whether the household purchases during the holdout period |
 
 ## Time split and outcome
+
+94.2% of households (2,305 of 2,446) purchased at least once during the holdout period of three months. Because this is not a high standard -- even a model predicting 100% customer retention would be 94% accurate -- the logistic regression section focuses on specificity and ROC-AUC instead of accuracy.
 
 ```{r}
 #| label: split
@@ -150,81 +218,114 @@ feature_labels <- c(
 | Feature | Meaning | Why it may matter |
 |------------------------|------------------------|------------------------|
 | `recency` | Days from the most recent purchase to October 1 | Recent customers may be more likely to return |
-| `frequency` | Number of transactions | Repeat visits may indicate loyalty |
+| `frequency` | Number of distinct shopping trips | Repeat visits may indicate loyalty |
 | `monetary` | Total spending | Measures historical customer value |
-| `avg_basket` | Average spending per transaction | Distinguishes large and small purchases |
-| `product_diversity` | Number of distinct products or categories | Measures breadth of engagement |
-| `category_count` | Number of product categories purchased | Helps describe customer interests |
+| `avg_basket` | Average spending per trip | Distinguishes large and small purchases |
+| `product_diversity` | Number of distinct products purchased | Measures breadth of engagement |
+| `category_count` | Number of distinct product categories purchased | Helps describe customer interests |
 | `private_share` | Share of spending on store-brand products | Price sensitivity and brand loyalty |
 | `discount_share` | Discount dollars per dollar spent | Responsiveness to promotions |
 | `family_size` | Household size (5+ coded as 5); available for about a third of households | Describes segments only; not used in PCA or k-means |
 
 ## Product roll-up
 
-TODO: how products are grouped (department, brand, or manufacturer) and why.
+Products are rolled up in two ways: by category (`category_count` counts distinct product categories each household buys) and by brand (`private_share` is the share of spending on the store's brand). `department` is used only to identify fuel purchases; since fuel is included in spending and trips, households that buy gas look larger and more frequent than if they bought groceries alone.
 
 # PCA: customer-behavior dimensions
+
+The first four components explain 93% of the variance (54%, 16%, 12%, and 10%, respectively). Only PC1 and PC2 have standard deviations above 1, but I kept PC3 and PC4 to distinguish shopping styles. PC3 carries almost all of the variation in discount use and PC4 has most of the variation in store-brand share. Skewed variables (spending, trips, product counts, recency) were log-transformed before PCA so that a few very large households would not dominate.
+
+PC1 is overall engagement. Frequency, spending, product diversity, and category count load strongly together, with recency in the opposite direction. A household that shops often, spends a lot, buys broadly, and bought recently has a high PC1 score.
+
+Households with a high PC2 score are value shoppers (store-brand products plus some discounts) and have smaller baskets.
+
+PC3 is almost entirely discount use: about 81% of the variation in discount share. Compare this to about 15% for PC2.
+
+PC4 combines store-brand share with larger baskets.
+
+The near-zero standard deviation of PC8 (0.03) reflects that average basket is total spending divided by trips, so the three are almost exactly linearly related.
 
 ```{r}
 #| label: pca
 
-# keep the behavioral columns; apply log scale factor
+# keep the behavioral columns; log-transform skewed vars
 pca_vars <- households |>
   select(household_id, all_of(behavior_vars)) |>
   mutate(across(-c(household_id, private_share, discount_share), log1p)) |>
   column_to_rownames("household_id")
 
-# standardize variables
+# run PCA on standardized vars
 pca <- prcomp(pca_vars, scale. = TRUE)
 
-# flip PCA1 for readability
+# flip PC1 for readability
 pca$rotation[, 1] <- -pca$rotation[, 1]
 pca$x[, 1] <- -pca$x[, 1]
+
+# relabel rownames
+rownames(pca$rotation) <- feature_labels[rownames(pca$rotation)]
 
 # explained-variance table
 summary(pca)$importance |>
   knitr::kable(digits = 3)
 
 # scree plot
-fviz_eig(pca, addlabels = TRUE)
+fviz_eig(pca, addlabels = TRUE, barfill = pal[["blue"]], barcolor = pal[["blue"]]) +
+  labs(title = "Scree plot", x = "Principal component", y = "Variance explained (%)")
 
 # loadings for first four components
-as_tibble(pca$rotation[, 1:4], rownames = "feature") |>
-  mutate(feature = feature_labels[feature]) |>
-  knitr::kable(digits = 2, col.names = c("Feature", "PC1", "PC2", "PC3", "PC4"))
+as_tibble(pca$rotation[, 1:4], rownames = "Feature") |>
+  knitr::kable(digits = 2)
+```
 
-# plot each var on PC1 & PC2
-fviz_pca_var(pca, repel = TRUE)
+::: {.panel-tabset}
 
-# plot on PC1 & PC3
-fviz_pca_var(pca, axes = c(1, 3), repel = TRUE)
+```{r}
+#| label: pca-var-plots
+#| results: asis
 
-# plot on PC2 & PC3
-fviz_pca_var(pca, axes = c(2, 3), repel = TRUE)
+# plot vars
+walk(list(c(1, 2), c(1, 3), c(2, 3)), \(a) {
+  cat("\n\n## PC", a[1], " and PC", a[2], " {.unnumbered .unlisted}\n\n", sep = "")
+  print(fviz_pca_var(pca, axes = a, repel = TRUE, col.var = pal[["blue"]]) +
+          labs(title = paste0("Variables on PC", a[1], " and PC", a[2])))
+})
+```
+
+:::
+
+```{r}
+#| label: pca-households
 
 # scatter plot colored by whether household was retained
-fviz_pca_ind(pca, geom = "point", habillage = factor(households$retained), alpha.ind = 0.3)
+fviz_pca_ind(pca, geom = "point",
+             habillage = factor(households$retained, labels = c("Lapsed", "Returned")),
+             palette = c(pal[["burgundy"]], pal[["light_blue"]]),
+             alpha.ind = 0.5) +
+  labs(title = "Households on PC1 and PC2",
+       color = "Holdout outcome", shape = "Holdout outcome")
+```
 
-# contribution of variables to PC1
-fviz_contrib(pca, choice = "var", axes = 1)
+::: {.panel-tabset}
 
-# contribution of variables to PC2
-fviz_contrib(pca, choice = "var", axes = 2)
+```{r}
+#| label: pca-contrib
+#| results: asis
 
-# contribution of variables to PC3
-fviz_contrib(pca, choice = "var", axes = 3)
-
-# contribution of variables to PC4
-fviz_contrib(pca, choice = "var", axes = 4)
+# contribution of variables to PCs
+walk(1:4, \(i) {
+  cat("\n\n## PC", i, " {.unnumbered .unlisted}\n\n", sep = "")
+  print(fviz_contrib(pca, choice = "var", axes = i, fill = pal[["blue"]], color = pal[["blue"]]) +
+          labs(title = paste("Contributions to", feature_labels[[paste0("PC", i)]])))
+})
 
 ```
 
-TODO: explain variance (scree plot), loadings, and what PC1-PC4 represent.
+:::
 
 | Component | Name | Evidence (loadings) | Reading the score |
 |------------------|------------------|------------------|------------------|
 | PC1 | Engagement | `frequency`, `monetary`, `product_diversity`, `category_count` about $+0.45$; `recency` $-0.34$ | Higher = more engaged |
-| PC2 | Value shopping | `private_share` $+0.63$, `discount_share` $+0.34$, `avg_basket` $-0.60$ | Higher = smaller, store-brand, discount-heavy baskets |
+| PC2 | Value shopping | `private_share` $+0.63$, `discount_share` $+0.34$, `avg_basket` $-0.60$ | Higher = smaller, store-brand-heavy baskets |
 | PC3 | Discount use | `discount_share` $-0.91$ | Lower = more discounts |
 | PC4 | Store-brand share | `private_share` $+0.76$, `avg_basket` $+0.46$ | Higher = more store brand, with larger baskets |
 
@@ -237,11 +338,38 @@ TODO: explain variance (scree plot), loadings, and what PC1-PC4 represent.
 scores <- pca$x[, 1:4]
 
 set.seed(167)
+```
+
+The elbow (tab 1) bends most sharply at k = 2, and the average silhouette width (tab 2) is highest there. Also at k = 2, the clusters split on engagement. The larger cluster's median household made 47 trips and spent \$1,378, while that of the smaller one made 9 trips and spent \$178, with store-brand and discount shares almost identical. But two segments is insufficient for differentiated marketing, so I compared k = 3 to 6. The silhouette rises slightly at k = 5, but the difference from k = 4 is small. The smallest cluster for k = 4 still contains 12.6% of households (for k = 5 and 6, the smallest clusters are under 5%), and each of the four clusters calls for a different marketing action as given in the segment table.
+
+::: {.panel-tabset}
+
+## Elbow {.unnumbered .unlisted}
+
+```{r}
+#| label: elbow
 
 # elbow plot
-fviz_nbclust(scores, kmeans, method = "wss", k.max = 6, nstart = 25)
+fviz_nbclust(scores, kmeans, method = "wss", k.max = 6, nstart = 25,
+             linecolor = pal[["blue"]]) +
+  labs(title = "Elbow method", x = "Number of clusters (k)")
+```
+
+## Silhouette {.unnumbered .unlisted}
+
+```{r}
+#| label: silhouette
+
 # silhouettes
-fviz_nbclust(scores, kmeans, method = "silhouette", k.max = 6, nstart = 25)
+fviz_nbclust(scores, kmeans, method = "silhouette", k.max = 6, nstart = 25,
+             linecolor = pal[["blue"]]) +
+  labs(title = "Average silhouette width", x = "Number of clusters (k)")
+```
+
+:::
+
+```{r}
+#| label: k-compare
 
 # comparison table
 map(2:6, \(k) {
@@ -257,7 +385,7 @@ map(2:6, \(k) {
 
 ```
 
-The elbow bends at k = 2, which separates more engaged from less engaged households. But two segments are not enough for differentiated marketing, so among k = 3–6 I chose k = 4 because the smallest cluster is 12.2% of households **TODO: finish this**
+Ten repeated fits, each with 25 random starts, all reached the same solution to within rounding. Cluster sizes vary by only a few households between fits.
 
 ```{r}
 #| label: final-fit
@@ -267,10 +395,18 @@ map_dbl(1:10, \(i) kmeans(scores, centers = 4, nstart = 25)$tot.withinss) |>
 
 km <- kmeans(scores, centers = 4, nstart = 25)
 
+segment_labels <- c("3" = "VIP customers", "4" = "High-value large-basket",
+                    "1" = "Growth", "2" = "Low-value occasional")
+
+# cluster plot
 as_tibble(scores) |>
-  mutate(cluster = factor(km$cluster)) |>
-  ggplot(aes(PC1, PC2, color = cluster)) +
-  geom_point(alpha = 0.4)
+  mutate(segment = segment_labels[as.character(km$cluster)]) |>
+  ggplot(aes(PC1, PC2, color = segment, shape = segment)) +
+  geom_point(alpha = 0.4) +
+  scale_color_manual(values = segment_colors) +
+  labs(title = "Segments on PC1 and PC2",
+       x = feature_labels[["PC1"]], y = feature_labels[["PC2"]],
+       color = "Segment", shape = "Segment")
 
 segmented <- households |>
   left_join(tibble(household_id = names(km$cluster), cluster = factor(km$cluster)),
@@ -297,65 +433,311 @@ segment_profile <- segmented |>
   mutate(pct = n / sum(n), .after = n)
 
 segment_profile |>
-  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
-  pivot_longer(-cluster, names_to = "measure") |>
-  mutate(measure = coalesce(feature_labels[measure], measure)) |>
-  pivot_wider(names_from = cluster, names_prefix = "Cluster ") |>
-  knitr::kable()
+  mutate(
+    cluster = segment_labels[as.character(cluster)],
+    across(c(n, recency, frequency, product_diversity, category_count),
+           \(x) scales::comma(x, accuracy = 1)),
+    across(c(pct, private_share, discount_share, return_rate, fuel_buyers),
+           \(x) scales::percent(x, accuracy = 1)),
+    across(c(monetary, avg_basket), \(x) scales::dollar(x, accuracy = 1)),
+    across(c(family_size, PC1:PC4), \(x) as.character(round(x, 2)))
+  ) |>
+  pivot_longer(-cluster, names_to = "Measure") |>
+  mutate(Measure = coalesce(feature_labels[Measure], Measure)) |>
+  pivot_wider(names_from = cluster) |>
+  knitr::kable(align = "lrrrr")
 ```
 
-TODO: one row per segment with cluster number, count and percent of households, median recency, frequency, and monetary value, PCA description, return rate, evidence for the label, likely customer needs, and proposed marketing action.
 
+Each cluster maps to one business segment. Labels are based on the medians of the original variables. Low-value occasional customers have no demographic data, so their median family size is missing.
 
-::: {.column-page}
-
+::: column-page
 | Segment (cluster) | Households | Median days since last purchase / trips / spending | PCA profile | Return rate | Evidence for label | Likely needs and behavior | Marketing action |
-|---------|--------:|---------|---------|--------:|---------|---------|----------|
-| **VIP champions** (3) | 929 (38.0%) | 3 / 72 / \$2,129 | Highest engagement (PC1 $+1.77$) | \~100% | Most trips, highest spending, broadest buying (431 products, 118 categories), most recent | Shop here for most of their needs; already loyal | Protect: recognition, early access, personalized offers; avoid blanket discounts they don't need |
+|---------|--------:|---------|---------|--------:|---------|---------|---------|
+| **VIP customers** (3) | 929 (38.0%) | 3 / 72 / \$2,129 | Highest engagement (PC1 $+1.77$) | \~100% | Most trips, highest spending, broadest buying (431 products, 118 categories), most recent | Shop here for most of their needs; already loyal | Protect: recognition, early access, personalized offers; avoid blanket discounts they don't need |
 | **High-value large-basket shoppers** (4) | 655 (26.8%) | 11 / 23 / \$907 | Above-average engagement (PC1 $+0.30$); least value-oriented (PC2 $-0.96$) | 96% | Largest baskets (\$42 per trip), second-highest spending, lowest store-brand share | One large trip about every 12 days; lean toward name brands | Encourage an extra trip: visit-based loyalty rewards, name-brand offers |
 | **Growth customers** (1) | 554 (22.6%) | 9 / 20 / \$337 | Below-average engagement (PC1 $-1.06$); most value-oriented (PC2 $+0.67$) | 95% | Active and loyal, but small baskets (\$16) and narrow buying (46 categories) | Probably buy most groceries elsewhere; store brand and discounts appeal | Grow share of wallet: cross-sell into new categories, basket-size incentives, store-brand promotions |
 | **Low-value occasional customers** (2) | 308 (12.6%) | 61 / 4 / \$74 | Lowest engagement (PC1 $-4.06$) | 72% | Fewest trips, lowest spending, longest since last purchase | Infrequent, minimal relationship with the store | Control costs: automated email or app reminders, seasonal campaigns |
-
-: Segment profiles {tbl-colwidths="[14,9,13,12,7,15,14,16]"}
-
 :::
-
 
 # Logistic regression: predicting return
 
 ## Train/test split and model
 
+The model uses the eight behavior variables, log-transformed where skewed, and standardized so each coefficient is the change in log-odds of returning for a one-standard-deviation change. Several predictors are highly collinear (see @sec-adding-pcs); individual coefficients for spending, trips, average basket, product diversity, and category count should not be interpreted.
+
 ```{r}
 #| label: logistic-fit
 
+logit_data <- segmented |>
+  mutate(retained = factor(retained, levels = c(0, 1), labels = c("lapsed", "returned")))
+
+# split into training and testing sets
+set.seed(167)
+split <- initial_split(logit_data, prop = 0.75, strata = retained)
+train <- training(split)
+test <- testing(split)
+
+# variables that need a log transform
+skewed_vars <- setdiff(behavior_vars, c("private_share", "discount_share"))
+
+# preprocessing
+base_recipe <- recipe(reformulate(behavior_vars, response = "retained"), data = train) |>
+  step_log(all_of(skewed_vars), offset = 1) |>
+  step_normalize(all_numeric_predictors())
+
+# use glm engine
+logit_spec <- logistic_reg() |>
+  set_engine("glm")
+
+# put together recipe and model
+base_fit <- workflow() |>
+  add_recipe(base_recipe) |>
+  add_model(logit_spec) |>
+  fit(data = train)
+
+# table
+tidy(base_fit) |>
+  knitr::kable(digits = 3, col.names = c("Term", "Estimate", "Std. error", "z", "p-value"))
+
+# predict using training set
+train_preds <- augment(base_fit, new_data = train)
+# predict using test set
+base_preds <- augment(base_fit, new_data = test)
 ```
 
 ## Evaluation
 
+At the default 0.5 cutoff, the model is 94.6% accurate on the test set, barely above the 94.3% achieved by predicting "returned" for everyone, and it identifies only 4 of the 35 households that lapsed (specificity 0.11). The model nonetheless ranks households well. The test ROC-AUC is 0.93, meaning that for any randomly chosen returning and lapsed households, the model gives the returner the higher probability 93% of the time. So the ranking is useful but the default cutoff is not.
+
 ```{r}
 #| label: logistic-eval
 
+# collect metrics
+class_metrics <- metric_set(accuracy, sens, spec, ppv)
+
+metric_labels <- c(accuracy = "Accuracy", sens = "Sensitivity", spec = "Specificity",
+                   ppv = "Precision", roc_auc = "ROC-AUC")
+
+# one function to rule them all (well, all the metric tables, anyway)
+metrics_table <- function(tbl) {
+  tbl |>
+    mutate(.metric = metric_labels[.metric]) |>
+    select(-.estimator) |>
+    knitr::kable(digits = 3, col.names = c("Metric", "Value"))
+}
+
+classify_at <- function(preds, cutoff) {
+  preds |>
+    mutate(.pred_class = factor(if_else(.pred_returned >= cutoff, "returned", "lapsed"),
+                                levels = levels(retained)))
+}
+
+chosen_cutoff <- 0.9
+
+test_at_cutoff <- classify_at(base_preds, chosen_cutoff)
 ```
 
-TODO: confusion matrix, sensitivity, specificity, precision, ROC-AUC, calibration plot, and the choice of probability cutoff.
+::: {.panel-tabset}
+
+## 0.5 cutoff {.unnumbered .unlisted}
+
+```{r}
+#| label: eval-05
+
+# confusion matrix
+conf_mat(base_preds, truth = retained, estimate = .pred_class) |>
+  autoplot(type = "heatmap") +
+  scale_fill_gradient(low = "white", high = pal[["light_blue"]]) +
+  labs(title = "Confusion matrix, test set, 0.5 cutoff")
+
+# table
+class_metrics(base_preds, truth = retained, estimate = .pred_class, event_level = "second") |>
+  metrics_table()
+```
+
+## 0.9 cutoff {.unnumbered .unlisted}
+
+```{r}
+#| label: eval-09
+
+conf_mat(test_at_cutoff, truth = retained, estimate = .pred_class) |>
+  autoplot(type = "heatmap") +
+  scale_fill_gradient(low = "white", high = pal[["light_blue"]]) +
+  labs(title = paste("Confusion matrix, test set,", chosen_cutoff, "cutoff"))
+
+class_metrics(test_at_cutoff, truth = retained, estimate = .pred_class, event_level = "second") |>
+  metrics_table()
+```
+
+:::
+
+The calibration plot shows that the points follow the diagonal.
+
+```{r}
+#| label: roc-calibration
+
+roc_auc(base_preds, truth = retained, .pred_returned, event_level = "second") |>
+  metrics_table()
+
+roc_curve(base_preds, truth = retained, .pred_returned, event_level = "second") |>
+  ggplot(aes(1 - specificity, sensitivity)) +
+  geom_abline(linetype = "dashed", color = pal[["gray"]]) +
+  geom_path(color = pal[["blue"]]) +
+  coord_equal() +
+  labs(title = "ROC curve, test set", x = "1 − specificity", y = "Sensitivity")
+
+# calibration plot
+base_preds |>
+  mutate(bin = ntile(.pred_returned, 10)) |>
+  group_by(bin) |>
+  summarise(predicted = mean(.pred_returned), observed = mean(retained == "returned")) |>
+  ggplot(aes(predicted, observed)) +
+  geom_abline(linetype = "dashed") +
+  geom_point(color = pal[["blue"]]) +
+  geom_line(color = pal[["blue"]]) +
+  labs(title = "Calibration, test set",
+       x = "Mean predicted probability of returning", y = "Observed return rate")
+```
+
+I chose a cutoff of 0.9 on the training data. It identifies about 2/3 of households that lapsed (specificity 0.68) and flags about 15% of all households. A cutoff of 0.95 catches only slightly more lapsed households but nearly doubles the number of households flagged; a cutoff of 0.8 misses more than half of them.
+
+On the test set, the 0.9 cutoff identified 29 of 35 households that lapsed (specificity 0.83, sensitivity 0.92, accuracy 0.91), flagging 77 households total. But the test set only contains 35 lapsed households, so this estimate is imprecise. The training estimate (0.68) is a more conservative guide.
+
+```{r}
+#| label: cutoff-table
+
+map(c(0.5, 0.8, 0.9, 0.95), \(cutoff) {
+  classify_at(train_preds, cutoff) |>
+    class_metrics(truth = retained, estimate = .pred_class, event_level = "second") |>
+    mutate(cutoff = cutoff)
+}) |>
+  list_rbind() |>
+  select(cutoff, .metric, .estimate) |>
+  pivot_wider(names_from = .metric, values_from = .estimate) |>
+  knitr::kable(digits = 3, col.names = c("Cutoff", "Accuracy", "Sensitivity", "Specificity", "Precision"))
+
+```
 
 ## Performance by segment
+
+Most lapsed households in the test set (23 of 35) are low-value occasional customers. The model flags all of them, along with most of that segment's returners. Membership in this segment is a risk signal. It is weakest for high-value large-basket shoppers (AUC 0.75, 3 of 7 lapsers caught).
+
+No VIP customers in the test set lapsed, so their specificity and AUC cannot be computed. With 5 to 7 lapsed households per segment, these estimates are very imprecise.
 
 ```{r}
 #| label: logistic-segments
 
+# check model performance across segments
+test_at_cutoff |>
+  mutate(segment = segment_labels[as.character(cluster)]) |>
+  group_by(segment) |>
+  summarise(
+    households = n(),
+    lapsed = sum(retained == "lapsed"),
+    auc = roc_auc_vec(retained, .pred_returned, event_level = "second"),
+    sens = sens_vec(retained, .pred_class, event_level = "second"),
+    spec = spec_vec(retained, .pred_class, event_level = "second")
+  ) |>
+  knitr::kable(digits = 3, col.names = c("Segment", "Households", "Lapsed", "AUC", "Sensitivity", "Specificity"))
 ```
 
-## Adding PCA scores or clusters
+## Adding PCA scores or clusters {#sec-adding-pcs}
+
+The base model has severe multicollinearity (VIF up to 542) because average basket is total spending divided by trips, making those three variables nearly linearly dependent. Product diversity and category count are also highly correlated with spending (VIF 48 and 31). This does not affect predictive accuracy but it does make those coefficients unable to be interpreted. The PC scores are uncorrelated by construction (VIF ≈ 1).
+
+Neither PC scores nor cluster membership improves prediction. The PC model's AUC is slightly lower (0.913 vs 0.928), and adding clusters does not significantly change it (0.931). Since clusters are built from the same behavior variables, they add little new information. The PC model loses a little AUC but provides uncorrelated, interpretable predictors. PCA and k-means were fit on all households including the test set. They do not use the outcome, so this leakage is minor.
 
 ```{r}
 #| label: logistic-pca
 
+# returns test auc
+fit_auc <- function(rec) {
+  workflow() |>
+    add_recipe(rec) |>
+    add_model(logit_spec) |>
+    fit(data = train) |>
+    augment(new_data = test) |>
+    roc_auc(truth = retained, .pred_returned, event_level = "second") |>
+    pull(.estimate)
+}
+
+# variance inflation factor
+vif <- function(rec) {
+  prep(rec) |>
+    bake(new_data = NULL) |>
+    select(-retained) |>
+    cor() |>
+    solve() |>
+    diag()
+}
+
+# collect recipes into a list
+recipes <- list(
+  "Behavior variables" = base_recipe,
+  "PC1-PC4" = recipe(reformulate(paste0("PC", 1:4), response = "retained"), data = train),
+  "Behavior variables + cluster" =
+    recipe(reformulate(c(behavior_vars, "cluster"), response = "retained"), data = train) |>
+    step_log(all_of(skewed_vars), offset = 1) |>
+    step_normalize(all_numeric_predictors()) |>
+    step_dummy(cluster)
+)
+
+# tables
+tibble(model = names(recipes), test_auc = map_dbl(recipes, fit_auc)) |>
+  knitr::kable(digits = 3, col.names = c("Model", "Test AUC"))
+
+enframe(vif(base_recipe), name = "Predictor", value = "VIF") |>
+  knitr::kable(digits = 1)
+
+enframe(vif(recipes[["PC1-PC4"]]), name = "Predictor", value = "VIF") |>
+  knitr::kable(digits = 2)
 ```
 
-TODO: does adding PC scores or cluster membership improve the model? Check multicollinearity.
+## Predicted return by segment
+
+These average predicted return probabilities by segment supply the "Predicted return rate" column of the budget table (@sec-budget). They closely match the observed return rates (99.2%, 95.9%, 95.6%, and 74.5% predicted; 100%, 96%, 95%, and 72% observed, respectively), showing that the model's probabilities are well calibrated at the segment level.
+
+```{r}
+#| label: budget
+
+# budget numbers
+augment(base_fit, new_data = logit_data) |>
+  mutate(segment = segment_labels[as.character(cluster)]) |>
+  group_by(segment) |>
+  summarise(households = n(), predicted_return = mean(.pred_returned)) |>
+  knitr::kable(digits = 3)
+```
+
+## Budget compared with spending
+
+```{r}
+#| label: fig-budget
+#| fig-cap: "Share of spending (Jan–Sep) and share of the marketing budget, by segment"
+
+budget_alloc <- c("VIP customers" = 0.15, "High-value large-basket" = 0.20,
+                  "Growth" = 0.55, "Low-value occasional" = 0.10)
+
+segmented |>
+  mutate(segment = factor(segment_labels[as.character(cluster)], levels = rev(segment_labels))) |>
+  group_by(segment) |>
+  summarise(spending = sum(monetary)) |>
+  mutate(spend_share = spending / sum(spending),
+         budget_share = budget_alloc[as.character(segment)]) |>
+  ggplot(aes(y = segment)) +
+  geom_segment(aes(x = spend_share, xend = budget_share, yend = segment),
+               arrow = arrow(length = unit(0.25, "cm")), color = "grey50") +
+  geom_point(aes(x = spend_share, color = "Share of spending"), size = 3) +
+  geom_point(aes(x = budget_share, color = "Share of budget"), size = 3) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_color_manual(values = c("Share of spending" = pal[["gray"]],
+                              "Share of budget" = pal[["blue"]])) +
+  labs(x = NULL, y = NULL, color = NULL)
+```
 
 # Limitations
 
-- Fuel transactions have much higher quantities than other transactions. I did not separate those transactions, so households that buy gas look like bigger and more frequent shoppers.
+- Fuel purchases are included in spending and trip counts, so households that buy gas look like bigger and more frequent shoppers.
 - Household sizes of 5 and above were all grouped into size 5.
+- Family size is available for only about a third of households.
+- The retention outcome is a low bar (any purchase in three months) which is why 94% of households are retained.
